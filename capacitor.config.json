@@ -1,0 +1,7 @@
+{
+  "appId": "com.ezan.musicplayer",
+  "appName": "Music Player",
+  "webDir": "dist",
+  "android": {},
+  "backgroundColor": "#0e0f13"
+}

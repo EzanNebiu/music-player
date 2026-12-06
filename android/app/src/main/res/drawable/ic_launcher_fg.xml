@@ -1,0 +1,9 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- The note from build/logo.svg (512 px), scaled into the icon's safe zone. -->
+    <group android:scaleX="0.17" android:scaleY="0.17" android:translateX="10.48" android:translateY="10.48">
+        <path android:fillColor="#FF1A0D14" android:pathData="M214,132 L374,104 Q392,101 392,119 V318 h-40 V170 L254,188 V352 h-40 Z"/>
+        <path android:fillColor="#FF1A0D14" android:pathData="M132,356 a58,46 0 1,0 116,0 a58,46 0 1,0 -116,0 Z"/>
+        <path android:fillColor="#FF1A0D14" android:pathData="M270,322 a58,46 0 1,0 116,0 a58,46 0 1,0 -116,0 Z"/>
+    </group>
+</vector>

@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Music Player</string>
+    <string name="title_activity_main">Music Player</string>
+    <string name="package_name">com.ezan.musicplayer</string>
+    <string name="custom_url_scheme">com.ezan.musicplayer</string>
+    <string name="widget_player_desc">Song, cover and play controls</string>
+    <string name="widget_lyrics_desc">Play controls and the lyrics as they are sung</string>
+    <string name="widget_player_label">Player</string>
+    <string name="widget_lyrics_label">Lyrics</string>
+</resources>

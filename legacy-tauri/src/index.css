@@ -1,0 +1,45 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * {
+    @apply border-text-tertiary/10;
+  }
+  
+  body {
+    @apply bg-surface-base text-text-primary font-sans m-0 overflow-hidden;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  ::-webkit-scrollbar {
+    @apply w-2;
+  }
+
+  ::-webkit-scrollbar-track {
+    @apply bg-surface-base;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    @apply bg-surface-raised rounded-full;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-text-tertiary/50;
+  }
+}
+
+@layer components {
+  .btn-primary {
+    @apply bg-accent hover:bg-accent-hover active:bg-accent-active text-white font-medium px-4 py-2 rounded-win transition-colors duration-150;
+  }
+
+  .btn-secondary {
+    @apply bg-surface-raised hover:bg-surface-raised/80 text-text-primary font-medium px-4 py-2 rounded-win transition-colors duration-150;
+  }
+
+  .btn-icon {
+    @apply p-2 rounded-win hover:bg-surface-raised transition-colors duration-150 cursor-pointer;
+  }
+}
