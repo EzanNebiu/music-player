@@ -9,7 +9,7 @@ import { toast } from './toast';
  * installs the right file for this device.
  */
 
-export const RELEASES_REPO = 'EzanNebiu/music-player-releases';
+export const RELEASES_REPO = 'EzanNebiu/music-player';
 const API = `https://api.github.com/repos/${RELEASES_REPO}/releases/latest`;
 const AUTO_EVERY = 12 * 60 * 60 * 1000;
 

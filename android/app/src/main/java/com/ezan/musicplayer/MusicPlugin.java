@@ -491,7 +491,7 @@ public class MusicPlugin extends Plugin {
     public void installUpdate(PluginCall call) {
         String url = call.getString("url", "");
         long size = call.getLong("size", 0L);
-        if (!url.startsWith("https://github.com/EzanNebiu/music-player-releases/releases/download/") || !url.endsWith(".apk") || url.contains("?") || url.contains("..")) {
+        if (!url.startsWith("https://github.com/EzanNebiu/music-player/releases/download/") || !url.endsWith(".apk") || url.contains("?") || url.contains("..")) {
             call.resolve(new JSObject().put("ok", false).put("error", "Unexpected download address"));
             return;
         }

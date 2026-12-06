@@ -893,7 +893,7 @@ ipcMain.handle('deepsync:clear', async (_e, id) => {
 ipcMain.handle('app:version', () => app.getVersion());
 
 // Only files from the app's GitHub releases are downloaded and run.
-const UPDATE_URL = /^https:\/\/github\.com\/EzanNebiu\/music-player-releases\/releases\/download\/[^?#]+\.exe$/i;
+const UPDATE_URL = /^https:\/\/github\.com\/EzanNebiu\/music-player\/releases\/download\/[^?#]+\.exe$/i;
 
 ipcMain.handle('update:install', async (e, { url, size, version }) => {
   if (DEV || !app.isPackaged) return { ok: false, error: 'Updates only work in the installed app' };
