@@ -7,8 +7,8 @@ android {
         applicationId "com.ezan.musicplayer"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 6
-        versionName "1.6.1"
+        versionCode 7
+        versionName "1.6.2"
         // Phones are arm64; x86_64 is only for the emulator (-PwithEmulator).
         ndk {
             abiFilters 'arm64-v8a'
