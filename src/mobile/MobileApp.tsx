@@ -1,3 +1,5 @@
+import { ListPlus as ListPlusIcon } from 'lucide-react';
+import { AddSongsHost, openAddSongs } from '../components/AddSongs';
 import { WrappedBanner } from '../components/WrappedBanner';
 import { WrappedHost } from '../components/Wrapped';
 import { SyncedPlaylists } from '../components/SyncedPlaylists';
@@ -248,12 +250,24 @@ function PlaylistDetail({ id, onBack }: { id: string; onBack: () => void }) {
             </div>
           </div>
           {tracks.length > 0 && <PlayButtons ids={() => tracks.map((t) => t.id)} />}
+          {tracks.length > 0 && (
+            <div className="px-4 pb-3">
+              <button className="btn-ghost w-full h-11" onClick={() => openAddSongs(id)}>
+                <ListPlusIcon className="w-4 h-4" /> Add songs
+              </button>
+            </div>
+          )}
         </>
       }
       empty={
         <div className="text-center text-ink-soft px-8 pt-6">
           <div className="font-display text-lg font-semibold text-ink mb-1">This playlist is empty</div>
-          Tap ⋮ next to a song in your library and choose “Add to playlist”.
+          Pick songs from your library to fill it.
+          <div className="mt-4">
+            <button className="btn-accent h-11 px-6" onClick={() => openAddSongs(id)}>
+              <ListPlusIcon className="w-4 h-4" /> Add songs
+            </button>
+          </div>
         </div>
       }
     />
@@ -502,6 +516,7 @@ export default function MobileApp() {
       <ContextMenu />
       <Dialog />
       <WrappedHost />
+      <AddSongsHost />
       <Toasts />
     </div>
   );

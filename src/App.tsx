@@ -1,3 +1,4 @@
+import { AddSongsHost } from './components/AddSongs';
 import { WrappedHost } from './components/Wrapped';
 import { useEffect, useRef, useState } from 'react';
 import { Music2 } from 'lucide-react';
@@ -221,6 +222,7 @@ export default function App() {
       <ContextMenu />
       <Dialog />
       <WrappedHost />
+      <AddSongsHost />
       <Toasts />
     </div>
   );

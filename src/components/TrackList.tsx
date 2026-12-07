@@ -1,4 +1,5 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Check } from 'lucide-react';
+import { memo, useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { ArrowDown, ArrowUp, CheckSquare, Clock, ListMinus, ListPlus, MoreHorizontal, Play, Trash2, X } from 'lucide-react';
 import type { Track } from '../types';
 import { player, usePlayer } from '../lib/player';
@@ -37,13 +38,15 @@ interface RowProps {
   showAdded: boolean;
   dropLine: boolean;
   onMouseDown: (e: React.MouseEvent, id: string) => void;
+  onToggle: (id: string) => void;
+  selecting: boolean;
   onPlay: (id: string) => void;
   onMenu: (e: React.MouseEvent | DOMRect, id: string) => void;
   onDragStart: (e: React.DragEvent, id: string) => void;
   onDragOver?: (e: React.DragEvent, id: string) => void;
 }
 
-const Row = memo(function Row({ track: t, n, selected, current, playing, showAdded, dropLine, ...h }: RowProps) {
+const Row = memo(function Row({ track: t, n, selected, current, playing, showAdded, dropLine, selecting, ...h }: RowProps) {
   return (
     <div
       role="row"
@@ -57,11 +60,24 @@ const Row = memo(function Row({ track: t, n, selected, current, playing, showAdd
         e.preventDefault();
         h.onMenu(e, t.id);
       }}
-      className={`row-cv group relative grid ${COLS} items-center gap-3 px-3 h-[52px] rounded-lg ${
+      className={`row-cv group relative grid ${COLS} items-center gap-3 pl-9 pr-3 h-[52px] rounded-lg ${
         selected ? 'bg-bg-active' : 'hover:bg-bg-hover'
       }`}
     >
       {dropLine && <div className="absolute -top-px left-2 right-2 h-0.5 bg-accent rounded-full pointer-events-none" />}
+      {/* Tick box: select several songs without holding Ctrl (always shown once a selection has started). */}
+      <button
+        role="checkbox"
+        aria-checked={selected}
+        aria-label={`Select ${t.title}`}
+        onMouseDown={(e) => e.stopPropagation()}
+        onClick={() => h.onToggle(t.id)}
+        className={`absolute left-2.5 top-1/2 -translate-y-1/2 w-[18px] h-[18px] rounded-[5px] border-2 flex items-center justify-center ${
+          selected ? 'bg-accent border-accent' : 'border-ink-faint bg-bg-solid'
+        } ${selecting || selected ? 'flex' : 'hidden group-hover:flex'}`}
+      >
+        {selected && <Check className="w-3 h-3 text-white" strokeWidth={3} />}
+      </button>
       <div className="flex items-center justify-center text-ink-faint tabular-nums text-[13px]">
         {current ? (
           <span className="group-hover:hidden">
@@ -153,6 +169,16 @@ export function TrackList({
   function toggleSort(key: SortKey) {
     setSort((s) => (s.key === key ? { key, asc: !s.asc } : { key, asc: key !== 'added' }));
   }
+
+  const toggleOne = useCallback((id: string) => {
+    anchor.current = id;
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
 
   function selectedIds(id?: string): string[] {
     if (id && !selected.has(id)) return [id];
@@ -306,7 +332,7 @@ export function TrackList({
         </div>
       ) : (
       <div
-        className={`sticky top-0 z-10 grid ${COLS} gap-3 px-3 h-9 items-center text-[12px] uppercase tracking-wider text-ink-faint bg-bg-solid/95 border-b border-line mb-1`}
+        className={`sticky top-0 z-10 grid ${COLS} gap-3 pl-9 pr-3 h-9 items-center text-[12px] uppercase tracking-wider text-ink-faint bg-bg-solid/95 border-b border-line mb-1`}
       >
         <button onClick={() => toggleSort('order')} className="text-center hover:text-ink">
           #
@@ -332,6 +358,8 @@ export function TrackList({
             showAdded={!playlistId}
             dropLine={dropBefore === t.id}
             onMouseDown={onMouseDown}
+            onToggle={toggleOne}
+            selecting={selected.size > 0}
             onPlay={play}
             onMenu={onMenu}
             onDragStart={onDragStart}

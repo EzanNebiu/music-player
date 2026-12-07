@@ -149,8 +149,12 @@ export function MobileTrackList({
           <button className="w-11 h-11 flex items-center justify-center" aria-label="Play selected" onClick={() => player.playList(sel())}>
             <Play className="w-5 h-5" />
           </button>
-          <button className="w-11 h-11 flex items-center justify-center" aria-label="Add to playlist" onClick={() => openMenu(anchor, playlistSubmenu(sel(), playlistId))}>
-            <ListPlus className="w-5 h-5" />
+          <button
+            className="h-9 px-3 mx-1 rounded-full bg-accent text-white text-[13px] font-semibold flex items-center gap-1.5"
+            aria-label="Add to playlist"
+            onClick={() => openMenu(anchor, playlistSubmenu(sel(), playlistId))}
+          >
+            <ListPlus className="w-4 h-4" /> Playlist
           </button>
           {playlistId && (
             <button

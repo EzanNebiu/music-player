@@ -1,3 +1,5 @@
+import { ListPlus } from 'lucide-react';
+import { openAddSongs } from './AddSongs';
 import { SyncedPlaylists } from './SyncedPlaylists';
 import { forwardRef, useEffect, useMemo, useState } from 'react';
 import {
@@ -221,6 +223,9 @@ export function PlaylistView({ id, query, search, onDeleted }: { id: string; que
             <button className="btn-ghost" disabled={!tracks.length} onClick={() => player.shufflePlay(ids)}>
               <Shuffle className="w-4 h-4" /> Shuffle
             </button>
+            <button className="btn-ghost" onClick={() => openAddSongs(id)}>
+              <ListPlus className="w-4 h-4" /> Add songs
+            </button>
             <button
               className="icon-btn w-9 h-9 bg-bg-raised"
               aria-label="Playlist options"
@@ -244,7 +249,12 @@ export function PlaylistView({ id, query, search, onDeleted }: { id: string; que
         emptyText={
           <div className="text-center text-ink-soft">
             <div className="font-display text-xl font-semibold text-ink mb-1">This playlist is empty</div>
-            Right-click songs in your library and choose “Add to playlist”, or drag them onto the playlist in the sidebar.
+            Pick songs from your library to fill it.
+            <div className="mt-4">
+              <button className="btn-accent" onClick={() => openAddSongs(id)}>
+                <ListPlus className="w-4 h-4" /> Add songs
+              </button>
+            </div>
           </div>
         }
       />
