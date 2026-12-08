@@ -5,6 +5,7 @@ import { addFolder, removeFolder, rescan, useData } from '../lib/store';
 import { confirmDialog } from '../lib/ui';
 import { IS_ANDROID, MP } from '../lib/platform';
 import { LyricDemo } from './LyricsView';
+import { useBackgroundStatus } from '../lib/background';
 import { checkForUpdates, installUpdate, useUpdates } from '../lib/updates';
 
 export function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
@@ -270,11 +271,14 @@ export function SettingsView() {
         </Section>
 
         {IS_ANDROID ? (
-          <Section title="Music library" desc="All the music on this phone is in your library. New songs show up when you open the app; downloads are saved to Music/Music Player.">
-            <button className="btn-ghost" onClick={() => void rescan()} disabled={scanning}>
-              <RefreshCw className={`w-4 h-4 ${scanning ? 'animate-spin' : ''}`} /> Look for new songs
-            </button>
-          </Section>
+          <>
+            <BackgroundSection />
+            <Section title="Music library" desc="All the music on this phone is in your library. New songs show up when you open the app; downloads are saved to Music/Music Player.">
+              <button className="btn-ghost" onClick={() => void rescan()} disabled={scanning}>
+                <RefreshCw className={`w-4 h-4 ${scanning ? 'animate-spin' : ''}`} /> Look for new songs
+              </button>
+            </Section>
+          </>
         ) : (
         <>
         <Section title="Music folders" desc="Folders the library reads from. New files are picked up every time the app starts.">
@@ -334,6 +338,41 @@ export function SettingsView() {
         <UpdatesSection />
       </div>
     </div>
+  );
+}
+
+/** Phone: notifications + running in the background, for downloads and synced playlists. */
+function BackgroundSection() {
+  const st = useBackgroundStatus();
+  if (!st) return null;
+  return (
+    <Section
+      title="Background downloads"
+      desc="Downloads keep going when you leave the app, synced playlists are checked every few hours even when it's closed, and you get a notification when new songs arrive."
+    >
+      <Row label="Notifications" hint="Download progress and new songs, in your notification shade">
+        {st.notifications ? (
+          <span className="flex items-center gap-1.5 text-accent font-medium">
+            <Check className="w-4 h-4" /> Allowed
+          </span>
+        ) : (
+          <button className="btn-accent" onClick={() => void window.music.requestNotifications?.()}>
+            Allow
+          </button>
+        )}
+      </Row>
+      <Row label="Run in the background" hint="Lets Android keep the app working while you use other apps or the screen is off">
+        {st.background ? (
+          <span className="flex items-center gap-1.5 text-accent font-medium">
+            <Check className="w-4 h-4" /> Allowed
+          </span>
+        ) : (
+          <button className="btn-accent" onClick={() => void window.music.requestBackground?.()}>
+            Allow
+          </button>
+        )}
+      </Row>
+    </Section>
   );
 }
 

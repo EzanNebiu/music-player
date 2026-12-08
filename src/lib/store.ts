@@ -200,10 +200,10 @@ export function moveInPlaylist(id: string, moving: string[], beforeId: string | 
 
 /* ---------- downloads ---------- */
 
-export async function startDownload(url: string, folder: string, embedMetadata: boolean, quiet = false) {
+export async function startDownload(url: string, folder: string, embedMetadata: boolean, quiet = false, title?: string) {
   const id = `dl-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   set({ downloads: [{ id, url, stage: 'queued', percent: 0, message: 'Starting...' }, ...data.downloads] });
-  const r = await window.music.download({ id, url, folder, embedMetadata });
+  const r = await window.music.download({ id, url, folder, embedMetadata, title, notify: !quiet });
   set({
     downloads: data.downloads.map((d) =>
       d.id !== id

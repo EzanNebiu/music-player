@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('music', {
   lyricsOffline: () => ipcRenderer.invoke('lyrics:offline'),
   lyricsSaveAll: () => ipcRenderer.invoke('lyrics:saveAll'),
   historyLoad: (year) => ipcRenderer.invoke('history:load', year),
+  notify: (title, body) => ipcRenderer.invoke('app:notify', title, body),
   historySave: (year, text) => ipcRenderer.invoke('history:save', year, text),
   deleteTracks: (ids) => ipcRenderer.invoke('library:deleteTracks', ids),
   setCover: (ids) => ipcRenderer.invoke('track:setCover', ids),

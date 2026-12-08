@@ -101,7 +101,8 @@ export interface MusicApi {
   saveState(state: SavedPlayerState): Promise<void>;
   pickFolder(title?: string): Promise<string | null>;
   defaultMusicFolder(): Promise<string>;
-  download(job: { id: string; url: string; folder: string; embedMetadata: boolean }): Promise<
+  /** title: shown in the download notification; notify: say "Downloaded" when done (not for playlist syncs, which sum up). */
+  download(job: { id: string; url: string; folder: string; embedMetadata: boolean; title?: string; notify?: boolean }): Promise<
     { ok: true; track: Track } | { ok: false; error: string }
   >;
   showInFolder(id: string): Promise<void>;
@@ -121,6 +122,17 @@ export interface MusicApi {
   lyricsSaveAll(): Promise<void>;
   /** Listening history for Wrapped (one JSON file per year, on this device). */
   historyLoad(year: number): Promise<string | null>;
+  /** A system notification. */
+  notify(title: string, body: string): Promise<void>;
+  /** Synced playlists as a file the phone's background check can read (phone only; Windows keeps them in the app). */
+  syncedLoad?(): Promise<string | null>;
+  syncedSave?(text: string): Promise<void>;
+  /** Phone: notification permission and Android's battery limits, for downloading in the background. */
+  backgroundStatus?(): Promise<{ notifications: boolean; background: boolean }>;
+  requestNotifications?(): Promise<boolean>;
+  requestBackground?(): Promise<void>;
+  /** Phone: check synced playlists every `hours` hours while the app is closed (0 = stop). */
+  scheduleSync?(hours: number): Promise<void>;
   historySave(year: number, text: string): Promise<void>;
   deleteTracks(ids: string[]): Promise<{ library: Library; deleted: string[]; failed: { id: string; title: string; error: string }[] }>;
   pickBackground(): Promise<string | null>;

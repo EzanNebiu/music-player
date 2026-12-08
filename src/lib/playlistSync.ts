@@ -60,8 +60,35 @@ function emit() {
 }
 
 function save() {
-  localStorage.setItem(KEY, JSON.stringify(list));
+  const text = JSON.stringify(list);
+  localStorage.setItem(KEY, text);
+  // The phone's background check (while the app is closed) reads them from a file.
+  void window.music.syncedSave?.(text);
   emit();
+}
+
+/** On the phone the background check may have downloaded songs while the app was closed: use its file. */
+async function loadShared() {
+  const text = await window.music.syncedLoad?.().catch(() => null);
+  if (!text) {
+    if (list.length) void window.music.syncedSave?.(JSON.stringify(list)); // first run: hand them over
+    return;
+  }
+  try {
+    const v = JSON.parse(text);
+    if (Array.isArray(v)) {
+      list = v;
+      localStorage.setItem(KEY, text);
+      emit();
+    }
+  } catch {
+    /* keep what we have */
+  }
+}
+
+const RECHECK_HOURS = 6;
+function scheduleBackground() {
+  void window.music.scheduleSync?.(list.length ? RECHECK_HOURS : 0);
 }
 
 function patch(id: string, p: Partial<SyncedPlaylist>) {
@@ -149,6 +176,7 @@ export async function addSyncedPlaylist(url: string) {
     return;
   }
   status = null;
+  scheduleBackground();
   void syncAll(id);
 }
 
@@ -156,6 +184,7 @@ export async function addSyncedPlaylist(url: string) {
 export function removeSyncedPlaylist(id: string) {
   list = list.filter((x) => x.id !== id);
   save();
+  scheduleBackground();
 }
 
 /** Check playlists for new songs and download them (one song at a time). */
@@ -219,13 +248,18 @@ async function syncOne(id: string) {
 
   let got = 0;
   const folder = await downloadFolder();
+  if (todo.length)
+    void window.music.notify(
+      `New songs in ${title}`,
+      todo.length === 1 ? `Downloading "${todo[0].title || 'a new song'}"` : `Downloading ${todo.length} new songs`,
+    );
   for (let i = 0; i < todo.length; i++) {
     sp = list.find((x) => x.id === id);
     if (!sp) return; // removed while syncing
     const e = todo[i];
     status = { id, stage: 'downloading', index: i + 1, count: todo.length, title: e.title };
     emit();
-    const r = await startDownload(e.url, folder, true, true);
+    const r = await startDownload(e.url, folder, true, true, e.title);
     sp = list.find((x) => x.id === id);
     if (!sp) return;
     if (r.ok) {
@@ -240,10 +274,18 @@ async function syncOne(id: string) {
     }
   }
   patch(id, { lastChecked: Date.now() });
-  if (got) toast(`${title}: ${plural(got, 'new song')} downloaded`);
+  if (got) {
+    toast(`${title}: ${plural(got, 'new song')} downloaded`);
+    void window.music.notify(title, got === 1 ? '1 new song downloaded' : `${got} new songs downloaded`);
+  }
 }
 
-/** On start: look for new songs in every synced playlist. */
-export function syncOnStart() {
+/** On start: look for new songs in every synced playlist, then again every few hours while the app runs. */
+export async function syncOnStart() {
+  await loadShared();
+  scheduleBackground();
   if (list.length) setTimeout(() => void syncAll(), 4000);
+  setInterval(() => {
+    if (list.length) void syncAll();
+  }, RECHECK_HOURS * 3600 * 1000);
 }

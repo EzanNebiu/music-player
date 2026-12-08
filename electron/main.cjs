@@ -1,5 +1,5 @@
 // Music Player desktop: window, library storage + folder scanning, local file streaming, yt-dlp downloads.
-const { app, BrowserWindow, ipcMain, dialog, protocol, shell, Menu, nativeImage, session, net, utilityProcess } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, protocol, shell, Menu, nativeImage, session, net, utilityProcess, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const fsp = require('fs/promises');
@@ -457,8 +457,45 @@ async function ensureFfmpeg(progress) {
   return BIN_DIR;
 }
 
+/* ---------------- notifications + downloads in the background ---------------- */
+
+function notify(title, body) {
+  if (!Notification.isSupported()) return;
+  const n = new Notification({ title: String(title), body: String(body), icon: path.join(ASSETS, 'icon.png') });
+  n.on('click', () => {
+    if (!win || win.isDestroyed()) return;
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  });
+  n.show();
+}
+ipcMain.handle('app:notify', (_e, title, body) => notify(title, body));
+
+const activeDownloads = new Map(); // id -> percent
+let finishThenQuit = false;
+let reallyQuitting = false;
+function showDownloadProgress() {
+  if (!win || win.isDestroyed()) return;
+  if (!activeDownloads.size) return win.setProgressBar(-1);
+  const avg = [...activeDownloads.values()].reduce((a, b) => a + b, 0) / activeDownloads.size / 100;
+  win.setProgressBar(Math.max(0.02, Math.min(1, avg)));
+}
+function downloadEnded(id) {
+  activeDownloads.delete(id);
+  showDownloadProgress();
+  // Closed while downloading: the window went away, the app stayed to finish. Now it can go.
+  if (finishThenQuit && !activeDownloads.size) app.quit();
+}
+
 async function downloadAudio({ id, url, folder, embedMetadata }) {
-  const progress = (stage, percent, message) => send('download:progress', { id, stage, percent, message });
+  activeDownloads.set(id, 0);
+  showDownloadProgress();
+  const progress = (stage, percent, message) => {
+    send('download:progress', { id, stage, percent, message });
+    activeDownloads.set(id, stage === 'downloading' ? percent : stage === 'converting' || stage === 'done' ? 100 : 0);
+    showDownloadProgress();
+  };
   await fsp.mkdir(folder, { recursive: true });
   const ytdlp = await ensureYtDlp(progress);
   const ffmpegDir = await ensureFfmpeg(progress);
@@ -682,10 +719,15 @@ ipcMain.handle('dialog:pickFolder', async (_e, title) => {
 
 ipcMain.handle('download:start', async (_e, job) => {
   try {
-    return { ok: true, track: await downloadAudio(job) };
+    const track = await downloadAudio(job);
+    // Tell you when it's done if you're doing something else (playlist syncs send one summary instead).
+    if (job.notify && (!win || win.isDestroyed() || !win.isVisible() || !win.isFocused())) notify('Downloaded', track.title);
+    return { ok: true, track };
   } catch (e) {
     send('download:progress', { id: job.id, stage: 'error', percent: 0, message: 'Failed' });
     return { ok: false, error: String(e.message || e) };
+  } finally {
+    downloadEnded(job.id);
   }
 });
 
@@ -1001,7 +1043,15 @@ function createWindow() {
   else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
 
   win.once('ready-to-show', () => win.show());
-  win.on('close', () => {
+  win.on('close', (e) => {
+    // Closing while songs download: hide the window and finish them, then quit.
+    if (activeDownloads.size && !reallyQuitting) {
+      e.preventDefault();
+      finishThenQuit = true;
+      win.hide();
+      notify('Still downloading', `Music Player will finish ${activeDownloads.size === 1 ? 'the download' : `${activeDownloads.size} downloads`} in the background, then close.`);
+      return;
+    }
     try {
       const b = win.getNormalBounds();
       writeJsonAtomic(path.join(DATA, 'window.json'), { ...b, maximized: win.isMaximized() });
@@ -1021,6 +1071,7 @@ function createWindow() {
 
 app.on('second-instance', () => {
   if (!win) return;
+  finishThenQuit = false;
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();
@@ -1050,6 +1101,7 @@ app.whenReady().then(() => {
 });
 
 app.on('before-quit', () => {
+  reallyQuitting = true;
   flushWrites();
   stopDeepWorker();
 });

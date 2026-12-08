@@ -52,7 +52,12 @@ interface MusicNative {
   installUpdate(o: { url: string; size: number; version: string }): Promise<{ ok: boolean; error?: string }>;
   addListener(event: 'update', cb: (p: { percent: number }) => void): Promise<PluginListenerHandle>;
   setWindowColor(o: { color: string; panel?: string; ink?: string; accent?: string }): Promise<void>;
-  download(o: { id: string; url: string; embed: boolean }): Promise<{ ok: boolean; track?: NativeTrack; error?: string }>;
+  download(o: { id: string; url: string; embed: boolean; title?: string }): Promise<{ ok: boolean; track?: NativeTrack; error?: string }>;
+  notify(o: { title: string; body: string }): Promise<void>;
+  backgroundStatus(): Promise<{ notifications: boolean; background: boolean }>;
+  requestNotifications(): Promise<{ granted: boolean }>;
+  requestBackground(): Promise<void>;
+  scheduleSync(o: { hours: number }): Promise<void>;
   addListener(event: 'scan', cb: (p: ScanProgress) => void): Promise<PluginListenerHandle>;
   addListener(event: 'download', cb: (p: DownloadProgress) => void): Promise<PluginListenerHandle>;
   addListener(event: 'media', cb: (p: { action: string; reason?: string; position?: number }) => void): Promise<PluginListenerHandle>;
@@ -411,8 +416,9 @@ export const androidApi: MusicApi = {
     return (await Native.musicFolder()).path;
   },
   async download(job) {
-    const r = await Native.download({ id: job.id, url: job.url, embed: job.embedMetadata });
+    const r = await Native.download({ id: job.id, url: job.url, embed: job.embedMetadata, title: job.title });
     if (!r.ok || !r.track) return { ok: false, error: r.error || 'Download failed' };
+    if (job.notify && document.visibilityState !== 'visible') void Native.notify({ title: 'Downloaded', body: r.track.title });
     const t = r.track;
     library.tracks = library.tracks.filter((x) => x.id !== t.id).concat(t);
     publish();
@@ -463,6 +469,17 @@ export const androidApi: MusicApi = {
     publish();
     return library;
   },
+  notify: (title, body) => Native.notify({ title, body }),
+  syncedLoad: () => files.read('synced.json'),
+  async syncedSave(text) {
+    await files.write('synced.json', text);
+  },
+  backgroundStatus: () => Native.backgroundStatus(),
+  async requestNotifications() {
+    return (await Native.requestNotifications()).granted;
+  },
+  requestBackground: () => Native.requestBackground(),
+  scheduleSync: (hours) => Native.scheduleSync({ hours }),
   async historyLoad(year) {
     return files.read(`history/${Math.floor(year)}.json`);
   },

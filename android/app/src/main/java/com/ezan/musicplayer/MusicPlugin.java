@@ -61,6 +61,7 @@ import java.util.concurrent.TimeUnit;
     permissions = {
         @Permission(alias = "audio", strings = { Manifest.permission.READ_MEDIA_AUDIO }),
         @Permission(alias = "storage", strings = { Manifest.permission.READ_EXTERNAL_STORAGE }),
+        @Permission(alias = "notifications", strings = { Manifest.permission.POST_NOTIFICATIONS }),
     }
 )
 public class MusicPlugin extends Plugin {
@@ -70,8 +71,6 @@ public class MusicPlugin extends Plugin {
     private ActivityResultLauncher<IntentSenderRequest> trashLauncher;
     private PluginCall trashCall;
     private List<String> trashPaths;
-    private boolean ytReady;
-    private boolean ytUpdated;
 
     @Override
     public void load() {
@@ -298,9 +297,7 @@ public class MusicPlugin extends Plugin {
     }
 
     private static File musicFolder() {
-        File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "Music Player");
-        dir.mkdirs();
-        return dir;
+        return Downloader.musicFolder();
     }
 
     @PluginMethod
@@ -582,45 +579,15 @@ public class MusicPlugin extends Plugin {
         notifyListeners("download", o);
     }
 
-    interface Status {
-        void say(String message);
-    }
-
-    /** yt-dlp + ffmpeg unpacked and (once per run) updated. */
-    private synchronized void ensureYt(Status status) throws Exception {
-        if (!ytReady) {
-            status.say("Getting the downloader ready...");
-            YoutubeDL.getInstance().init(getContext());
-            FFmpeg.getInstance().init(getContext());
-            ytReady = true;
-        }
-        if (!ytUpdated) {
-            // Sites change often; the newest yt-dlp keeps downloads working.
-            status.say("Checking for downloader updates...");
-            try {
-                YoutubeDL.getInstance().updateYoutubeDL(getContext(), YoutubeDL.UpdateChannel._STABLE.INSTANCE);
-            } catch (Exception ignored) {}
-            ytUpdated = true;
-        }
-    }
-
     /** The songs in an online playlist (title + links only, nothing is downloaded). */
     @PluginMethod
     public void listPlaylist(PluginCall call) {
         String url = call.getString("url", "");
         work.execute(() -> {
             try {
-                ensureYt((m) -> {});
-                YoutubeDLRequest req = new YoutubeDLRequest(url);
-                req.addOption("--flat-playlist");
-                req.addOption("-J");
-                YoutubeDLResponse res = YoutubeDL.getInstance().execute(req, null, null);
-                call.resolve(new JSObject().put("ok", true).put("json", res.getOut()));
+                call.resolve(new JSObject().put("ok", true).put("json", Downloader.listPlaylist(getContext(), url)));
             } catch (Throwable e) {
-                String msg = e.getMessage() != null ? e.getMessage() : e.toString();
-                StringBuilder errs = new StringBuilder();
-                for (String l : msg.split("\n")) if (l.contains("ERROR")) errs.append(l.trim()).append('\n');
-                call.resolve(new JSObject().put("ok", false).put("error", errs.length() > 0 ? errs.toString().trim() : msg.trim()));
+                call.resolve(new JSObject().put("ok", false).put("error", Downloader.errorText(e)));
             }
         });
     }
@@ -629,55 +596,86 @@ public class MusicPlugin extends Plugin {
     public void download(PluginCall call) {
         String id = call.getString("id", "");
         String url = call.getString("url", "");
+        String title = call.getString("title", "");
         boolean embed = Boolean.TRUE.equals(call.getBoolean("embed", true));
         call.setKeepAlive(false);
         progress(id, "preparing", 0, "Waiting...");
+        // Keeps the download going (with a progress notification) if you leave the app.
+        DownloadService.queued(getContext());
+        final String label = title.isEmpty() ? "New song" : title;
         downloads.execute(() -> {
-            File tmp = new File(getContext().getCacheDir(), "dl/" + Library.safe(id));
             try {
-                ensureYt((m) -> progress(id, "preparing", 0, m));
-                deleteTree(tmp);
-                tmp.mkdirs();
-                // Android only lets apps put audio files in the Music folder, so yt-dlp works in a private
-                // folder and the finished MP3 is moved over afterwards.
-                YoutubeDLRequest req = new YoutubeDLRequest(url);
-                req.addOption("-x");
-                req.addOption("--audio-format", "mp3");
-                req.addOption("--audio-quality", "0");
-                req.addOption("--no-playlist");
-                req.addOption("--no-mtime");
-                req.addOption("-o", new File(tmp, "%(title)s.%(ext)s").getAbsolutePath());
-                if (embed) {
-                    req.addOption("--embed-thumbnail");
-                    req.addOption("--add-metadata");
-                }
-                progress(id, "downloading", 0, "Starting download...");
-                YoutubeDLResponse res = YoutubeDL.getInstance().execute(req, id, (pct, eta, line) -> {
-                    if (line != null && (line.contains("[ExtractAudio]") || line.contains("[Metadata]") || line.contains("[EmbedThumbnail]"))) progress(id, "converting", 100, "Converting to MP3...");
-                    else if (pct != null && pct >= 0) progress(id, "downloading", pct, "Downloading audio...");
-                    return kotlin.Unit.INSTANCE;
+                File dest = Downloader.downloadMp3(getContext(), id, url, embed, (stage, pct, msg) -> {
+                    progress(id, stage, pct, msg);
+                    DownloadService.progress(getContext(), label, "downloading".equals(stage) ? (int) pct : 100);
                 });
-                File mp3 = null;
-                File[] made = tmp.listFiles();
-                if (made != null) for (File f : made) if (f.getName().toLowerCase(Locale.ROOT).endsWith(".mp3")) mp3 = f;
-                if (mp3 == null) throw new Exception(res.getErr() != null && !res.getErr().isEmpty() ? res.getErr() : "Download finished but the file couldn't be found");
-                File dest = uniqueName(musicFolder(), mp3.getName());
-                copy(mp3, dest);
-                deleteTree(tmp);
-                progress(id, "converting", 100, "Adding to your library...");
                 JSObject track = indexFile(dest.getAbsolutePath());
                 if (track == null) throw new Exception("Saved to " + dest.getAbsolutePath() + " but Android didn't add it to the music library");
                 progress(id, "done", 100, "Done");
                 call.resolve(new JSObject().put("ok", true).put("track", track));
             } catch (Throwable e) {
-                deleteTree(tmp);
-                String msg = e.getMessage() != null ? e.getMessage() : e.toString();
-                StringBuilder errs = new StringBuilder();
-                for (String l : msg.split("\n")) if (l.contains("ERROR")) errs.append(l.trim()).append('\n');
                 progress(id, "error", 0, "Failed");
-                call.resolve(new JSObject().put("ok", false).put("error", errs.length() > 0 ? errs.toString().trim() : msg.trim()));
+                call.resolve(new JSObject().put("ok", false).put("error", Downloader.errorText(e)));
+            } finally {
+                DownloadService.finished(getContext());
             }
         });
+    }
+
+    /* ---------------- notifications + working in the background ---------------- */
+
+    /** A notification from the app ("New songs in ...", "3 new songs downloaded"). */
+    @PluginMethod
+    public void notify(PluginCall call) {
+        DownloadService.note(getContext(), call.getString("title", "Music Player"), call.getString("body", ""));
+        call.resolve();
+    }
+
+    /** Whether the app may show notifications and run without Android's battery limits. */
+    @PluginMethod
+    public void backgroundStatus(PluginCall call) {
+        android.os.PowerManager pm = getContext().getSystemService(android.os.PowerManager.class);
+        boolean unrestricted = pm == null || pm.isIgnoringBatteryOptimizations(getContext().getPackageName());
+        call.resolve(new JSObject().put("notifications", DownloadService.canNotify(getContext())).put("background", unrestricted));
+    }
+
+    @PluginMethod
+    public void requestNotifications(PluginCall call) {
+        if (Build.VERSION.SDK_INT < 33 || getPermissionState("notifications") == PermissionState.GRANTED) {
+            call.resolve(new JSObject().put("granted", DownloadService.canNotify(getContext())));
+            return;
+        }
+        requestPermissionForAlias("notifications", call, "notificationsResult");
+    }
+
+    @PermissionCallback
+    private void notificationsResult(PluginCall call) {
+        call.resolve(new JSObject().put("granted", getPermissionState("notifications") == PermissionState.GRANTED));
+    }
+
+    /** Android's own "Let app always run in background?" prompt. */
+    @PluginMethod
+    public void requestBackground(PluginCall call) {
+        android.os.PowerManager pm = getContext().getSystemService(android.os.PowerManager.class);
+        if (pm != null && !pm.isIgnoringBatteryOptimizations(getContext().getPackageName())) {
+            try {
+                Intent i = new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getContext().getPackageName()));
+                getActivity().startActivity(i);
+            } catch (Exception e) {
+                // Some phones don't have the prompt: open the app's battery settings instead.
+                try {
+                    getActivity().startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                } catch (Exception ignored) {}
+            }
+        }
+        call.resolve();
+    }
+
+    /** Check synced playlists in the background every `hours` hours (0 = stop). */
+    @PluginMethod
+    public void scheduleSync(PluginCall call) {
+        SyncWorker.schedule(getContext(), call.getInt("hours", 6));
+        call.resolve();
     }
 
     /** Ask Android to add a new file to its music library, then return it as a song. */
@@ -691,27 +689,8 @@ public class MusicPlugin extends Plugin {
         return null;
     }
 
-    private static File uniqueName(File dir, String name) {
-        File f = new File(dir, name);
-        String base = name.replaceFirst("\\.[^.]+$", "");
-        String ext = name.substring(base.length());
-        for (int i = 2; f.exists(); i++) f = new File(dir, base + " (" + i + ")" + ext);
-        return f;
-    }
 
-    private static void copy(File from, File to) throws Exception {
-        try (InputStream in = Files.newInputStream(from.toPath()); OutputStream out = new FileOutputStream(to)) {
-            byte[] buf = new byte[1 << 16];
-            int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-        }
-    }
 
-    private static void deleteTree(File f) {
-        File[] kids = f.listFiles();
-        if (kids != null) for (File k : kids) deleteTree(k);
-        f.delete();
-    }
 
     private static byte[] readAll(InputStream in) throws Exception {
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
