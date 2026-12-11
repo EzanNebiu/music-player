@@ -1,6 +1,6 @@
-import { FolderOpen, ImageMinus, ImagePlus, ListEnd, ListPlus, ListStart, Play, Plus, Trash2 } from 'lucide-react';
+import { FolderOpen, Heart, ImageMinus, ImagePlus, ListEnd, ListPlus, ListStart, Play, Plus, Trash2 } from 'lucide-react';
 import { player } from './player';
-import { addToPlaylist, createPlaylist, deleteSongs, getData, removeFromPlaylist } from './store';
+import { addToPlaylist, createPlaylist, deleteSongs, getData, isFavorite, removeFromPlaylist, toggleFavorite } from './store';
 import { prompt, type MenuItem } from './ui';
 import { toast } from './toast';
 import { IS_ANDROID } from './platform';
@@ -35,6 +35,10 @@ export function trackMenu(ids: string[], opts: { playAll?: () => void; playlistI
     { separator: true },
     { label: 'Add to playlist', icon: <ListPlus />, submenu: playlistSubmenu(ids, opts.playlistId) },
   ];
+  if (one) {
+    const fav = isFavorite(ids[0]);
+    items.splice(4, 0, { label: fav ? 'Remove from Favorites' : 'Add to Favorites', icon: <Heart />, onClick: () => toggleFavorite(ids[0]) });
+  } else items.splice(4, 0, { label: 'Add to Favorites', icon: <Heart />, onClick: () => ids.filter((id) => !isFavorite(id)).forEach((id) => toggleFavorite(id, true)) });
   if (opts.playlistId) {
     const pid = opts.playlistId;
     items.push({ label: 'Remove from this playlist', icon: <Trash2 />, danger: true, onClick: () => removeFromPlaylist(pid, ids) });

@@ -46,6 +46,14 @@ export function useData<T>(select: (d: AppData) => T): T {
 
 export const getData = () => data;
 
+/** Run `l` whenever the library or playlists change (outside React). */
+export function subscribeData(l: () => void) {
+  listeners.add(l);
+  return () => {
+    listeners.delete(l);
+  };
+}
+
 function setLibrary(library: Library) {
   set({ library, byId: new Map(library.tracks.map((t) => [t.id, t])) });
   player.setTracks(library.tracks);
@@ -135,6 +143,35 @@ export async function deleteSongs(ids: string[]): Promise<boolean> {
 function savePlaylists(playlists: Playlist[]) {
   set({ playlists });
   void window.music.savePlaylists(playlists);
+}
+
+/* ---------- Favorites: a playlist that's always first, filled from the ♥ buttons ---------- */
+
+export const FAVORITES = 'favorites';
+
+export function isFavorite(id: string | undefined) {
+  return !!id && !!data.playlists.find((p) => p.id === FAVORITES)?.trackIds.includes(id);
+}
+
+export function useIsFavorite(id: string | undefined) {
+  return useData((d) => !!id && !!d.playlists.find((p) => p.id === FAVORITES)?.trackIds.includes(id));
+}
+
+/** ♥ a song (newest first in Favorites), or un-♥ it. Returns whether it's a favorite now. */
+export function toggleFavorite(id: string, quiet = false): boolean {
+  const fav = data.playlists.find((p) => p.id === FAVORITES);
+  const now = Date.now();
+  if (!fav) {
+    savePlaylists([{ id: FAVORITES, name: 'Favorites', trackIds: [id], createdAt: now, updatedAt: now }, ...data.playlists]);
+    if (!quiet) toast('Added to Favorites');
+    return true;
+  }
+  const on = fav.trackIds.includes(id);
+  const trackIds = on ? fav.trackIds.filter((x) => x !== id) : [id, ...fav.trackIds];
+  // Favorites stays at the top of your playlists.
+  savePlaylists([{ ...fav, trackIds, updatedAt: now }, ...data.playlists.filter((p) => p.id !== FAVORITES)]);
+  if (!quiet) toast(on ? 'Removed from Favorites' : 'Added to Favorites');
+  return !on;
 }
 
 function updatePlaylist(id: string, fn: (p: Playlist) => Playlist) {

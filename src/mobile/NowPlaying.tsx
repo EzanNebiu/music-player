@@ -1,3 +1,4 @@
+import { FavButton } from '../components/FavButton';
 import { useEffect, useState } from 'react';
 import { setNowPlayingOpen } from '../platform/phoneExtras';
 import {
@@ -220,6 +221,7 @@ export function NowPlaying({ onClose, lyrics, setLyrics }: { onClose: () => void
                 <div className="font-display text-[24px] font-bold leading-tight truncate">{track.title}</div>
                 <div className="text-ink-soft text-[16px] truncate mt-0.5">{track.artist}</div>
               </div>
+              <FavButton id={track.id} className="w-12 h-12 -mr-2" size="w-7 h-7" />
             </div>
           </div>
           <div className="px-4 pt-4 shrink-0">

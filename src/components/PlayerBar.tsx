@@ -1,3 +1,4 @@
+import { FavButton } from './FavButton';
 import {
   AudioWaveform,
   MicVocal,
@@ -84,6 +85,7 @@ export function PlayerBar({
               </div>
               <div className="truncate text-[12.5px] text-ink-soft">{track.artist}</div>
             </div>
+            <FavButton id={track.id} className="w-8 h-8 rounded-full hover:bg-bg-hover" size="w-[18px] h-[18px]" />
           </>
         ) : (
           <div className="text-ink-faint pl-2">Pick a song to start listening</div>

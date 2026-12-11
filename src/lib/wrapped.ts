@@ -15,6 +15,11 @@ export function isUnlocked(year: number, now = new Date()) {
   return now.getFullYear() > year || (now.getFullYear() === year && now.getMonth() >= UNLOCK_MONTH);
 }
 
+/** Wrapped shows up (banner, sidebar button, "it's here" note) only December 1-15. */
+export function wrappedShowing(now = new Date()) {
+  return now.getMonth() === UNLOCK_MONTH && now.getDate() <= 15;
+}
+
 /** The newest Wrapped you can open right now. */
 export function latestWrappedYear(now = new Date()) {
   return now.getMonth() >= UNLOCK_MONTH ? now.getFullYear() : now.getFullYear() - 1;

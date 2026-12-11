@@ -1,9 +1,10 @@
 import { Sparkles } from 'lucide-react';
-import { latestWrappedYear, openWrapped } from '../lib/wrapped';
+import { latestWrappedYear, openWrapped, wrappedShowing } from '../lib/wrapped';
 
 /** "Your <year> Wrapped": opens the year's Wrapped (available from December 1st). */
 export function WrappedBanner({ compact = false }: { compact?: boolean }) {
   const year = latestWrappedYear();
+  if (!wrappedShowing()) return null;
   if (compact)
     return (
       <button

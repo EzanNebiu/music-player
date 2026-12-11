@@ -38,6 +38,7 @@ interface MusicNative {
     album: string;
     hasArt: boolean;
     artV: string;
+    favorite: boolean;
     playing: boolean;
     position: number;
     duration: number;

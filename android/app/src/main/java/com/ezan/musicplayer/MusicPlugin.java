@@ -86,6 +86,17 @@ public class MusicPlugin extends Plugin {
         super.handleOnDestroy();
     }
 
+    /** The notification's ✕: close the app's screen (the music was stopped first). */
+    static void closeApp() {
+        MusicPlugin p = instance;
+        if (p == null || p.getActivity() == null) return;
+        p.getActivity().runOnUiThread(() -> {
+            try {
+                p.getActivity().finishAndRemoveTask();
+            } catch (Exception ignored) {}
+        });
+    }
+
     /** Whether the app's page is running (widget buttons can go straight to it). */
     static boolean alive() {
         return instance != null;
@@ -464,6 +475,7 @@ public class MusicPlugin extends Plugin {
         np.album = call.getString("album", "");
         np.artV = call.getString("artV", "");
         np.hasArt = Boolean.TRUE.equals(call.getBoolean("hasArt", false));
+        np.favorite = Boolean.TRUE.equals(call.getBoolean("favorite", false));
         np.playing = Boolean.TRUE.equals(call.getBoolean("playing", false));
         np.position = call.getDouble("position", 0.0);
         np.duration = call.getDouble("duration", 0.0);

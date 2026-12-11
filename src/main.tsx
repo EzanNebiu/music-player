@@ -11,7 +11,7 @@ import { syncOnStart } from './lib/playlistSync';
 import { installAutoDeepSync } from './lib/autoDeepSync';
 import { installHistory } from './lib/history';
 import { offerBackgroundOnce } from './lib/background';
-import { isUnlocked, latestWrappedYear, openWrapped } from './lib/wrapped';
+import { isUnlocked, latestWrappedYear, openWrapped, wrappedShowing } from './lib/wrapped';
 import { confirmDialog } from './lib/ui';
 
 async function start() {
@@ -33,7 +33,7 @@ async function start() {
     installHistory();
     // The first time a new Wrapped is out, say so (once).
     const year = latestWrappedYear();
-    const wrappedNow = isUnlocked(year) && localStorage.getItem('wrappedAnnounced') !== String(year);
+    const wrappedNow = isUnlocked(year) && wrappedShowing() && localStorage.getItem('wrappedAnnounced') !== String(year);
     // Phone: ask about background downloads once (not at the same moment as the Wrapped note).
     if (!wrappedNow) setTimeout(() => void offerBackgroundOnce(), 3500);
     if (wrappedNow) {

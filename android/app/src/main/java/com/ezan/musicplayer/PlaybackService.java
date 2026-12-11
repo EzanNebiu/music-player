@@ -46,10 +46,14 @@ public class PlaybackService extends Service {
         String album = "";
         String artV = "";
         boolean hasArt;
+        boolean favorite;
         boolean playing;
         double position;
         double duration;
     }
+
+    static final String ACT_FAVORITE = "com.ezan.musicplayer.FAVORITE";
+    static final String ACT_CLOSE = "com.ezan.musicplayer.CLOSE";
 
     static PlaybackService instance;
     static volatile NowPlaying last;
@@ -139,6 +143,10 @@ public class PlaybackService extends Service {
             @Override public void onSeekTo(long pos) { MusicPlugin.emitSeek(pos / 1000.0); }
             @Override public void onFastForward() { MusicPlugin.emitMedia("forward", null); }
             @Override public void onRewind() { MusicPlugin.emitMedia("rewind", null); }
+            @Override public void onCustomAction(String action, android.os.Bundle extras) {
+                if (ACT_FAVORITE.equals(action)) MusicPlugin.emitMedia("favorite", null);
+                else if (ACT_CLOSE.equals(action)) closeEverything();
+            }
         });
         Intent open = new Intent(this, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         session.setSessionActivity(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
@@ -148,8 +156,26 @@ public class PlaybackService extends Service {
         instance = this;
     }
 
+    /** ✕: stop the music, close the app and remove the notification (e.g. before taking AirPods off). */
+    void closeEverything() {
+        MusicPlugin.emitMedia("pause", "closed");
+        main.postDelayed(() -> {
+            MusicPlugin.closeApp();
+            stopSelf();
+        }, 250);
+    }
+
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        String act = intent != null ? intent.getAction() : null;
+        if (ACT_FAVORITE.equals(act)) {
+            MusicPlugin.emitMedia("favorite", null);
+            return START_NOT_STICKY;
+        }
+        if (ACT_CLOSE.equals(act)) {
+            closeEverything();
+            return START_NOT_STICKY;
+        }
         MediaButtonReceiver.handleIntent(session, intent);
         NowPlaying np = last != null ? last : new NowPlaying();
         // A foreground service must show its notification right away.
@@ -189,6 +215,9 @@ public class PlaybackService extends Service {
                 | PlaybackStateCompat.ACTION_SKIP_TO_NEXT | PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS | PlaybackStateCompat.ACTION_SEEK_TO
                 | PlaybackStateCompat.ACTION_STOP | PlaybackStateCompat.ACTION_FAST_FORWARD | PlaybackStateCompat.ACTION_REWIND)
             .setState(np.playing ? PlaybackStateCompat.STATE_PLAYING : PlaybackStateCompat.STATE_PAUSED, (long) (np.position * 1000), np.playing ? 1f : 0f, SystemClock.elapsedRealtime())
+            // ♥ and ✕ in the media controls (Android 13+ builds its buttons from these).
+            .addCustomAction(ACT_FAVORITE, np.favorite ? "Remove from Favorites" : "Add to Favorites", np.favorite ? R.drawable.ic_favorite : R.drawable.ic_favorite_border)
+            .addCustomAction(ACT_CLOSE, "Close", R.drawable.ic_close)
             .build());
         Notification n = build(np);
         main.removeCallbacks(demote);
@@ -224,6 +253,8 @@ public class PlaybackService extends Service {
         PendingIntent toggle = MediaButtonReceiver.buildMediaButtonPendingIntent(this, PlaybackStateCompat.ACTION_PLAY_PAUSE);
         PendingIntent next = MediaButtonReceiver.buildMediaButtonPendingIntent(this, PlaybackStateCompat.ACTION_SKIP_TO_NEXT);
         PendingIntent stop = MediaButtonReceiver.buildMediaButtonPendingIntent(this, PlaybackStateCompat.ACTION_STOP);
+        PendingIntent fav = PendingIntent.getService(this, 60, new Intent(this, PlaybackService.class).setAction(ACT_FAVORITE), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent close = PendingIntent.getService(this, 61, new Intent(this, PlaybackService.class).setAction(ACT_CLOSE), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Intent open = new Intent(this, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         NotificationCompat.Builder b = new NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_music)
@@ -237,10 +268,12 @@ public class PlaybackService extends Service {
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .setOngoing(np.playing)
+            .addAction(np.favorite ? R.drawable.ic_favorite : R.drawable.ic_favorite_border, np.favorite ? "Remove from Favorites" : "Add to Favorites", fav)
             .addAction(R.drawable.ic_skip_previous, "Previous", prev)
             .addAction(np.playing ? R.drawable.ic_pause : R.drawable.ic_play, np.playing ? "Pause" : "Play", toggle)
             .addAction(R.drawable.ic_skip_next, "Next", next)
-            .setStyle(new MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0, 1, 2));
+            .addAction(R.drawable.ic_close, "Close", close)
+            .setStyle(new MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(1, 2, 3));
         return b.build();
     }
 

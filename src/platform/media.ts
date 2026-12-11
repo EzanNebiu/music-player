@@ -2,6 +2,7 @@
 // pausing when headphones disconnect (through PlaybackService). The sound plays in the page; this keeps both sides in step.
 import { player } from '../lib/player';
 import { toast } from '../lib/toast';
+import { isFavorite, subscribeData, toggleFavorite } from '../lib/store';
 import { Native } from './android';
 
 let sent = '';
@@ -16,6 +17,7 @@ function push(force = false) {
     artist: t.artist === 'Unknown Artist' ? '' : t.artist,
     album: t.album === 'Unknown Album' ? '' : t.album,
     hasArt: !!t.hasArt,
+    favorite: isFavorite(t.id),
     artV: String(t.artV ?? ''),
     playing: s.isPlaying,
     position: player.audio.currentTime || s.position || 0,
@@ -30,6 +32,8 @@ function push(force = false) {
 
 export function installMediaBridge() {
   player.subscribe(() => push());
+  // ♥ changed in the app: update the notification's heart.
+  subscribeData(() => push());
   player.audio.addEventListener('seeked', () => push(true));
   player.audio.addEventListener('loadedmetadata', () => push(true));
   player.audio.addEventListener('playing', () => push(true));
@@ -51,6 +55,12 @@ export function installMediaBridge() {
       case 'previous':
         player.previous();
         break;
+      case 'favorite': {
+        const id = player.current?.id;
+        if (id) toggleFavorite(id);
+        push(true);
+        break;
+      }
       case 'seek':
         if (e.position != null) player.seek(e.position);
         break;
