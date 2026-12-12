@@ -499,17 +499,29 @@ async function downloadAudio({ id, url, folder, embedMetadata }) {
   await fsp.mkdir(folder, { recursive: true });
   const ytdlp = await ensureYtDlp(progress);
   const ffmpegDir = await ensureFfmpeg(progress);
+  // A Spotify song: download it from YouTube, named and tagged with Spotify's title and artists.
+  let song = null;
+  if (url.startsWith('spotify-song:')) {
+    song = JSON.parse(decodeURIComponent(url.slice('spotify-song:'.length)));
+    progress('downloading', 0, 'Finding the song on YouTube...');
+    url = await findOnYouTube(ytdlp, song);
+  }
   progress('downloading', 0, 'Starting download...');
 
+  const fileName = song
+    ? `${(song.artist ? `${song.artist.split(', ')[0]} - ${song.title}` : song.title).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/, '').replace(/%/g, '%%').slice(0, 150)}.%(ext)s`
+    : '%(title)s.%(ext)s';
   const args = [
     '-x', '--audio-format', 'mp3', '--audio-quality', '0',
     '--no-playlist', '--newline', '--no-colors',
     '--ffmpeg-location', ffmpegDir,
-    '-o', path.join(folder, '%(title)s.%(ext)s'),
+    '-o', path.join(folder, fileName),
     '--print', 'after_move:filepath',
     '--encoding', 'utf-8',
   ];
-  if (embedMetadata) args.push('--embed-thumbnail', '--add-metadata');
+  if (embedMetadata) args.push('--embed-thumbnail');
+  if (embedMetadata || song) args.push('--add-metadata');
+  if (song) args.push('--postprocessor-args', `Metadata+ffmpeg_o:${spotifyTags(song)}`);
   args.push(url);
 
   const finalPath = await new Promise((resolve, reject) => {
@@ -554,27 +566,95 @@ async function downloadAudio({ id, url, folder, embedMetadata }) {
   return t;
 }
 
-/** The songs in an online playlist (titles + links only, nothing is downloaded). */
+/** yt-dlp's --flat-playlist JSON for a link (titles + links only, nothing is downloaded). */
+function flatList(ytdlp, url) {
+  return new Promise((resolve, reject) => {
+    const p = spawn(ytdlp, ['--flat-playlist', '-J', '--no-warnings', '--encoding', 'utf-8', url], { windowsHide: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
+    let out = '';
+    let err = '';
+    p.stdout.setEncoding('utf8');
+    p.stdout.on('data', (d) => (out += d));
+    p.stderr.setEncoding('utf8');
+    p.stderr.on('data', (d) => (err += d));
+    p.on('error', reject);
+    p.on('close', (code) => {
+      if (code === 0) return resolve(out);
+      const errors = err.split(/\r?\n/).filter((l) => /ERROR/.test(l)).join('\n');
+      reject(new Error(errors || err.trim() || `yt-dlp exited with ${code}`));
+    });
+  });
+}
+
+/*
+ * Spotify: its songs can't be downloaded, so a Spotify playlist, album or song is read from its public
+ * embed page (title, artists, length of each song) and every song is looked up on YouTube when it's
+ * downloaded. The page lists the first 100 songs of a playlist.
+ * Each song becomes a "spotify-song:" link (see spotifySong) that downloadAudio turns into a YouTube video.
+ */
+const SPOTIFY_RE = /^(?:https?:\/\/(?:open|play)\.spotify\.com\/(?:intl-[\w-]+\/)?(?:embed\/)?|spotify:)(playlist|album|track)[/:]([A-Za-z0-9]+)/i;
+
+function spotifySong(t) {
+  const artists = (t.artists || '').split(/,\s*/).filter(Boolean);
+  const first = artists[0] || '';
+  const info = { q: `${first ? `${first} - ` : ''}${t.title}`, d: Math.round((t.duration || 0) / 1000), title: t.title, artist: artists.join(', ') };
+  return {
+    id: t.uri || `${first}-${t.title}`,
+    url: `spotify-song:${encodeURIComponent(JSON.stringify(info))}`,
+    title: info.q,
+    artist: info.artist,
+    track: t.title,
+    duration: info.d,
+    ie_key: 'Spotify',
+  };
+}
+
+async function spotifyList(url) {
+  const m = SPOTIFY_RE.exec(url.trim());
+  if (!m) throw new Error("That isn't a Spotify playlist, album or song link");
+  const kind = m[1].toLowerCase();
+  const res = await fetch(`https://open.spotify.com/embed/${kind}/${m[2]}`, { headers: { 'User-Agent': 'Mozilla/5.0', 'Accept-Language': 'en' } });
+  if (res.status === 404) throw new Error("Spotify couldn't find that link (is the playlist public?)");
+  if (!res.ok) throw new Error(`Spotify answered ${res.status}`);
+  const html = await res.text();
+  const json = /<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/.exec(html);
+  const e = json && JSON.parse(json[1])?.props?.pageProps?.state?.data?.entity;
+  if (!e) throw new Error("Couldn't read the Spotify page");
+  const songs =
+    kind === 'track'
+      ? [{ uri: e.uri, title: e.name || e.title, artists: (e.artists || []).map((a) => a.name).join(', '), duration: e.duration }]
+      : (e.trackList || []).filter((t) => t && t.title && t.isPlayable !== false).map((t) => ({ uri: t.uri, title: t.title, artists: t.subtitle, duration: t.duration }));
+  return JSON.stringify({ id: e.uri || m[2], title: e.name || e.title || 'Spotify', extractor: 'spotify', entries: songs.map(spotifySong) });
+}
+
+/**
+ * The YouTube video for a Spotify song: the first of the top results whose length matches (so not a
+ * music video with a long intro, a live version or a 1-hour loop), else the closest one.
+ */
+async function findOnYouTube(ytdlp, info) {
+  const found = JSON.parse(await flatList(ytdlp, `ytsearch6:${info.q} audio`));
+  const vids = (found.entries || []).filter((v) => v && v.id);
+  if (!vids.length) throw new Error(`Couldn't find "${info.q}" on YouTube`);
+  let pick = vids[0];
+  if (info.d) {
+    const off = (v) => (v.duration ? Math.abs(v.duration - info.d) : 9999);
+    pick = vids.find((v) => off(v) <= Math.max(7, info.d * 0.05)) || vids.reduce((a, b) => (off(b) < off(a) ? b : a));
+  }
+  return `https://www.youtube.com/watch?v=${pick.id}`;
+}
+
+/** ffmpeg options (yt-dlp splits them like a shell) that tag the MP3 with Spotify's title and artists. */
+function spotifyTags(song) {
+  const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+  return [`-metadata title=${q(song.title)}`, song.artist ? `-metadata artist=${q(song.artist)}` : ''].filter(Boolean).join(' ');
+}
+
 ipcMain.handle('playlist:list', async (_e, url) => {
   try {
-    if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) throw new Error('Not a link');
+    if (typeof url !== 'string') throw new Error('Not a link');
+    if (SPOTIFY_RE.test(url.trim())) return { ok: true, json: await spotifyList(url) };
+    if (!/^https?:\/\//i.test(url)) throw new Error('Not a link');
     const ytdlp = await ensureYtDlp(() => {});
-    const json = await new Promise((resolve, reject) => {
-      const p = spawn(ytdlp, ['--flat-playlist', '-J', '--no-warnings', '--encoding', 'utf-8', url], { windowsHide: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
-      let out = '';
-      let err = '';
-      p.stdout.setEncoding('utf8');
-      p.stdout.on('data', (d) => (out += d));
-      p.stderr.setEncoding('utf8');
-      p.stderr.on('data', (d) => (err += d));
-      p.on('error', reject);
-      p.on('close', (code) => {
-        if (code === 0) return resolve(out);
-        const errors = err.split(/\r?\n/).filter((l) => /ERROR/.test(l)).join('\n');
-        reject(new Error(errors || err.trim() || `yt-dlp exited with ${code}`));
-      });
-    });
-    return { ok: true, json };
+    return { ok: true, json: await flatList(ytdlp, url) };
   } catch (e) {
     return { ok: false, error: String(e.message || e) };
   }

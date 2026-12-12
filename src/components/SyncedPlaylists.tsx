@@ -47,15 +47,15 @@ export function SyncedPlaylists({ compact = false }: { compact?: boolean }) {
         )}
       </div>
       <p className="text-ink-soft text-[13px] mb-3">
-        Paste a public playlist link. Every time the app opens it looks for new songs in it and downloads the ones you don&apos;t have yet, into a
-        playlist with the same name.
+        Paste a public YouTube or Spotify playlist link. Every time the app opens it looks for new songs in it and downloads the ones you don&apos;t
+        have yet, into a playlist with the same name. Spotify songs are found on YouTube (up to the first 100 songs of a playlist).
       </p>
       <div className="flex gap-2">
         <div className="relative flex-1 min-w-0">
           <ListMusic className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ink-faint" />
           <input
             className="field h-11 pl-9 rounded-xl"
-            placeholder="https://www.youtube.com/playlist?list=..."
+            placeholder="YouTube or Spotify playlist link"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && add()}

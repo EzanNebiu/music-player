@@ -3,6 +3,7 @@ import { AddSongsHost, openAddSongs } from '../components/AddSongs';
 import { WrappedBanner } from '../components/WrappedBanner';
 import { WrappedHost } from '../components/Wrapped';
 import { SyncedPlaylists } from '../components/SyncedPlaylists';
+import { downloadLink } from '../lib/playlistSync';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownUp,
@@ -38,7 +39,6 @@ import {
   dismissDownload,
   renamePlaylist,
   rescan,
-  startDownload,
   useData,
 } from '../lib/store';
 import { confirmDialog, openMenu, prompt, type MenuItem } from '../lib/ui';
@@ -353,7 +353,7 @@ function DownloadsTab() {
 
   function submit() {
     if (!valid) return;
-    void startDownload(url.trim(), folder, embed);
+    void downloadLink(url.trim(), folder, embed);
     setUrl('');
     (document.activeElement as HTMLElement | null)?.blur();
   }
@@ -361,7 +361,9 @@ function DownloadsTab() {
   return (
     <div className="pb-6">
       <PageTitle title="Download music" />
-      <p className="px-5 text-ink-soft mb-4">Paste a YouTube, SoundCloud or other link. The audio is saved as an MP3 and added to your library.</p>
+      <p className="px-5 text-ink-soft mb-4">
+        Paste a YouTube, Spotify, SoundCloud or other link. The audio is saved as an MP3 and added to your library.
+      </p>
       <div className="px-4 space-y-3">
         <div className="relative">
           <LinkIcon className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-faint" />

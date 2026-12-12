@@ -4,7 +4,7 @@ import { toast } from './toast';
 import { plural } from './utils';
 
 /*
- * Synced playlists: a public online playlist (YouTube, SoundCloud, ... anything yt-dlp reads) that is
+ * Synced playlists: a public online playlist (YouTube, Spotify, SoundCloud, ... anything yt-dlp reads) that is
  * checked every time the app opens. Songs that haven't been downloaded yet are downloaded and added to a
  * playlist in the app with the same name.
  *
@@ -111,6 +111,9 @@ interface Entry {
   key: string;
   url: string;
   title: string;
+  /** Spotify songs: the artists and the song's own title (title is "Artist - Song"). */
+  artist?: string;
+  track?: string;
 }
 
 const norm = (s: string) =>
@@ -121,14 +124,14 @@ const norm = (s: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
 
-async function fetchList(url: string): Promise<{ title: string; entries: Entry[] }> {
+export async function fetchList(url: string): Promise<{ title: string; entries: Entry[] }> {
   const r = await window.music.listPlaylist(url);
   if (!r.ok || !r.json) throw new Error(r.error || "Couldn't read the playlist");
   const j = JSON.parse(r.json) as {
     title?: string;
     id?: string;
     webpage_url?: string;
-    entries?: { id?: string; url?: string; title?: string; ie_key?: string; _type?: string; webpage_url?: string }[];
+    entries?: { id?: string; url?: string; title?: string; ie_key?: string; _type?: string; webpage_url?: string; artist?: string; track?: string }[];
   };
   if (!j.entries) {
     // A single song link: treat it as a one-song playlist.
@@ -140,13 +143,47 @@ async function fetchList(url: string): Promise<{ title: string; entries: Entry[]
     const title = e.title || '';
     if (/^\[(private|deleted) video\]$/i.test(title)) continue;
     let link = e.url || e.webpage_url || '';
-    if (!/^https?:\/\//i.test(link)) {
+    if (!/^(https?:\/\/|spotify-song:)/i.test(link)) {
       if (e.id && (!e.ie_key || /youtube/i.test(e.ie_key))) link = `https://www.youtube.com/watch?v=${e.id}`;
       else continue;
     }
-    entries.push({ key: e.id || link, url: link, title });
+    entries.push({ key: e.id || link, url: link, title, artist: e.artist, track: e.track });
   }
   return { title: j.title || 'Playlist', entries };
+}
+
+export const isSpotifyLink = (url: string) =>
+  /^(https?:\/\/(open|play)\.spotify\.com\/(intl-[\w-]+\/)?(embed\/)?|spotify:)(playlist|album|track)[/:][A-Za-z0-9]+/i.test(url.trim());
+
+/**
+ * The Download box: a link is downloaded as it is, except Spotify ones. Their songs are looked up on
+ * YouTube one by one, and an album or playlist also becomes a playlist in the app.
+ */
+export async function downloadLink(url: string, folder: string, embed: boolean) {
+  url = url.trim();
+  if (!isSpotifyLink(url)) return void startDownload(url, folder, embed);
+  let list: { title: string; entries: Entry[] };
+  try {
+    list = await fetchList(url);
+  } catch (e) {
+    toast(`Couldn't read the Spotify link: ${e instanceof Error ? e.message : String(e)}`, 'error', 7000);
+    return;
+  }
+  const { title, entries } = list;
+  if (!entries.length) return toast('No songs found at that Spotify link', 'error');
+  if (entries.length === 1) return void startDownload(entries[0].url, folder, embed, false, entries[0].title);
+  toast(`Downloading ${plural(entries.length, 'song')} from "${title}"`);
+  const playlistId = createPlaylist(title);
+  let got = 0;
+  for (const e of entries) {
+    const r = await startDownload(e.url, folder, embed, true, e.title);
+    if (r.ok) {
+      got++;
+      addToPlaylistQuietly(playlistId, [r.track.id]);
+    }
+  }
+  toast(`${title}: ${plural(got, 'song')} downloaded${got < entries.length ? `, ${entries.length - got} not found` : ''}`);
+  void window.music.notify(title, `${plural(got, 'song')} downloaded`);
 }
 
 async function downloadFolder() {
@@ -227,7 +264,18 @@ async function syncOne(id: string) {
 
   // Songs you already have (downloaded before, e.g. by hand) are matched by title instead of downloaded again.
   const byTitle = new Map<string, string>();
-  for (const t of getData().library.tracks) byTitle.set(norm(t.title), t.id);
+  const byArtistTitle = new Map<string, string>();
+  for (const t of getData().library.tracks) {
+    byTitle.set(norm(t.title), t.id);
+    byArtistTitle.set(`${norm(t.artist || '')}|${norm(t.title)}`, t.id);
+  }
+  // Spotify songs: also match a song you have by its artists (or main artist) + title.
+  const findSong = (e: Entry) =>
+    (e.title ? byTitle.get(norm(e.title)) : undefined) ??
+    (e.track
+      ? (byArtistTitle.get(`${norm(e.artist || '')}|${norm(e.track)}`) ??
+        byArtistTitle.get(`${norm((e.artist || '').split(/,\s*/)[0])}|${norm(e.track)}`))
+      : undefined);
 
   const todo: Entry[] = [];
   const have: string[] = [];
@@ -237,7 +285,7 @@ async function syncOne(id: string) {
       if (done[e.key] && getData().byId.has(done[e.key])) have.push(done[e.key]);
       continue;
     }
-    const match = e.title ? byTitle.get(norm(e.title)) : undefined;
+    const match = findSong(e);
     if (match) {
       done[e.key] = match;
       have.push(match);

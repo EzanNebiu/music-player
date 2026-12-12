@@ -112,10 +112,13 @@ public class SyncWorker extends Worker {
             JSONArray playlists = new JSONArray(read("playlists.json") != null ? read("playlists.json") : "[]");
             JSONObject library = new JSONObject(read("library.json") != null ? read("library.json") : "{}");
             Map<String, String> byTitle = new HashMap<>();
+            Map<String, String> byArtistTitle = new HashMap<>();
             JSONArray tracks = library.optJSONArray("tracks");
             if (tracks != null) for (int i = 0; i < tracks.length(); i++) {
                 JSONObject t = tracks.optJSONObject(i);
-                if (t != null) byTitle.put(norm(t.optString("title")), t.optString("id"));
+                if (t == null) continue;
+                byTitle.put(norm(t.optString("title")), t.optString("id"));
+                byArtistTitle.put(norm(t.optString("artist")) + "|" + norm(t.optString("title")), t.optString("id"));
             }
 
             for (int s = 0; s < synced.length(); s++) {
@@ -143,7 +146,7 @@ public class SyncWorker extends Worker {
                     if (title.matches("(?i)^\\[(private|deleted) video]$")) continue;
                     String link = e.optString("url", e.optString("webpage_url", ""));
                     String vid = e.optString("id", "");
-                    if (!link.startsWith("http")) {
+                    if (!link.startsWith("http") && !link.startsWith("spotify-song:")) {
                         String ie = e.optString("ie_key", "");
                         if (!vid.isEmpty() && (ie.isEmpty() || ie.toLowerCase(Locale.ROOT).contains("youtube"))) link = "https://www.youtube.com/watch?v=" + vid;
                         else continue;
@@ -155,6 +158,13 @@ public class SyncWorker extends Worker {
                         continue;
                     }
                     String match = title.isEmpty() ? null : byTitle.get(norm(title));
+                    // Spotify songs: also match a song you have by its artist + title.
+                    String track = e.optString("track", "");
+                    if (match == null && !track.isEmpty()) {
+                        String artists = e.optString("artist", "");
+                        match = byArtistTitle.get(norm(artists) + "|" + norm(track));
+                        if (match == null) match = byArtistTitle.get(norm(artists.split(",\\s*")[0]) + "|" + norm(track));
+                    }
                     if (match != null) {
                         done.put(key, match);
                         have.add(match);

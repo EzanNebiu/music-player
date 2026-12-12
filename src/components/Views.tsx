@@ -1,6 +1,7 @@
 import { ListPlus } from 'lucide-react';
 import { openAddSongs } from './AddSongs';
 import { SyncedPlaylists } from './SyncedPlaylists';
+import { downloadLink } from '../lib/playlistSync';
 import { forwardRef, useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
@@ -29,7 +30,6 @@ import {
   removeFolder,
   renamePlaylist,
   rescan,
-  startDownload,
   useData,
 } from '../lib/store';
 import { confirmDialog, openMenu, prompt, type MenuItem } from '../lib/ui';
@@ -296,7 +296,7 @@ export function DownloadsView() {
       if (!target) return;
       choose(target);
     }
-    void startDownload(url.trim(), target, embed);
+    void downloadLink(url.trim(), target, embed);
     setUrl('');
   }
 
@@ -312,7 +312,7 @@ export function DownloadsView() {
     <div className="flex-1 min-h-0 overflow-y-auto px-8 pt-8 pb-8">
       <h1 className="font-display text-[34px] font-bold mb-1">Download music</h1>
       <p className="text-ink-soft mb-6 max-w-2xl">
-        Paste a YouTube, SoundCloud or other link. The audio is saved as an MP3 and added to your library.
+        Paste a YouTube, Spotify, SoundCloud or other link. The audio is saved as an MP3 and added to your library.
       </p>
       <div className="flex gap-2 max-w-3xl">
         <div className="relative flex-1">
